@@ -1,0 +1,123 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>My listings - Local Marketplace</title>
+  <link rel="stylesheet" href="/style.css">
+</head>
+<body>
+  <header id="site-header"></header>
+
+  <main class="wrap">
+    <h1 class="page-title">My listings</h1>
+    <p class="page-sub" id="sub">Update prices, photos and captions, and switch items on or off. Customers only see what is available.</p>
+
+    <div class="banner" id="banner" hidden>
+      <span><strong>Please complete your shop address and map pin</strong> so customers near you can find you.</span>
+      <a class="btn small" href="/shop-settings.html">Complete address</a>
+    </div>
+
+    <div class="grid wide" id="grid"></div>
+    <div class="empty" id="empty" hidden>
+      <strong>You are not selling anything yet</strong>
+      <div class="row"><a href="/add-product.html" class="btn small">Choose products to sell</a></div>
+    </div>
+  </main>
+
+  <footer id="site-footer"></footer>
+
+  <script src="/art.js"></script>
+  <script src="/common.js"></script>
+  <script>
+    if (requireRole("vendor")) {
+      renderHeader();
+      renderFooter();
+      let cats = [];
+
+      async function load() {
+        const r = await api("/api/vendor/listings");
+        const grid = document.getElementById("grid");
+        grid.innerHTML = "";
+        if (!r.ok) { toast(r.data.error || "Could not load your listings", "err"); return; }
+        document.getElementById("empty").hidden = r.data.length !== 0;
+        const live = r.data.filter(p => p.in_stock).length;
+        const withPhoto = r.data.filter(p => p.has_photo).length;
+        document.getElementById("sub").textContent = store.shop + " · " + r.data.length +
+          (r.data.length === 1 ? " product" : " products") + " · " + live + " available · " + withPhoto + " with photos";
+
+        r.data.forEach(p => {
+          const card = el("article", "card");
+          const tile = el("div", "tile");
+          tile.style.background = tileColor(cats, p.category);
+          if (p.has_photo) {
+            const img = el("img"); img.src = p.image; img.alt = p.caption || p.name; tile.appendChild(img);
+          } else tile.appendChild(productArt(p.name, p.category));
+          if (p.mrp > p.price) { const b = el("div", "badges"); b.appendChild(el("span", "tag off", Math.round((p.mrp - p.price) * 100 / p.mrp) + "% off")); tile.appendChild(b); }
+
+          // photo buttons sit on the picture
+          const row = el("div", "photo-row");
+          row.appendChild(photoButton(p.has_photo ? "Change photo" : "Add photo", async file => {
+            toast("Uploading photo…");
+            const up = await uploadPhoto(p.catalog_id, file);
+            toast(up.ok ? "Photo saved" : (up.data.error || "Upload failed"), up.ok ? "ok" : "err");
+            if (up.ok) load();
+          }));
+          if (p.has_photo) {
+            const rm = el("button", "photo-btn plain", "Remove photo"); rm.type = "button";
+            rm.onclick = async () => { const d = await api("/api/vendor/listings/" + p.catalog_id + "/photo", { method: "DELETE" }); toast(d.data.message || d.data.error, d.ok ? "ok" : "err"); if (d.ok) load(); };
+            row.appendChild(rm);
+          }
+
+          const cap = captionBox(p.caption, "Caption for " + p.name);
+
+          const priceRow = el("div", "two");
+          const price = el("input");
+          price.type = "number"; price.min = "1"; price.step = "any"; price.value = p.price;
+          price.setAttribute("aria-label", "Price for " + p.name);
+          const mrp = el("input");
+          mrp.type = "number"; mrp.min = "1"; mrp.step = "any"; mrp.value = p.mrp || ""; mrp.placeholder = "Old price";
+          mrp.setAttribute("aria-label", "Original price for " + p.name + " (leave empty for no offer)");
+          priceRow.append(price, mrp);
+
+          const avail = el("label", "check");
+          const box = el("input"); box.type = "checkbox"; box.checked = p.in_stock;
+          avail.append(box, el("span", "", "Available now"));
+
+          const save = el("button", "btn green small", "Save changes");
+          save.type = "button";
+          save.onclick = () => saveItem(p, { price: price.value, mrp: mrp.value, caption: cap.textarea.value.trim(), in_stock: box.checked }, save);
+          const remove = el("button", "btn red small", "Remove item");
+          remove.type = "button";
+          remove.onclick = () => removeItem(p);
+
+          const actions = el("div", "card-actions");
+          actions.append(row, cap, priceRow, el("small", "muted", "Your price · old price (shows an offer)"), avail, save, remove);
+          const body = el("div", "card-body");
+          body.append(el("div", "card-cat", p.category), el("h3", "card-name", p.name), actions);
+          card.append(tile, body);
+          grid.appendChild(card);
+        });
+      }
+
+      async function saveItem(p, changes, btn) {
+        btn.disabled = true;
+        const r = await api("/api/vendor/listings/" + p.catalog_id, { method: "PUT", body: changes });
+        btn.disabled = false;
+        toast(r.data.message || r.data.error, r.ok ? "ok" : "err");
+        if (r.ok) load();
+      }
+
+      async function removeItem(p) {
+        if (!confirm("Remove " + p.name + " from your shop?")) return;
+        const r = await api("/api/vendor/listings/" + p.catalog_id, { method: "DELETE" });
+        toast(r.data.message || r.data.error, r.ok ? "ok" : "err");
+        if (r.ok) load();
+      }
+
+      loadCategories().then(c => { cats = c; load(); });
+      api("/api/vendor/profile").then(r => { if (r.ok && (!r.data.has_location || !r.data.complete)) document.getElementById("banner").hidden = false; });
+    }
+  </script>
+</body>
+</html>

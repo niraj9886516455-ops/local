@@ -1,0 +1,88 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Sell with us - Local Marketplace</title>
+  <link rel="stylesheet" href="/style.css">
+  <link rel="stylesheet" href="/vendor/leaflet/leaflet.css">
+</head>
+<body>
+  <header id="site-header"></header>
+
+  <main class="wrap">
+    <div class="auth-wrap roomy">
+      <aside class="auth-side">
+        <h2>Open your shop online.</h2>
+        <ul>
+          <li><span class="ico-box" style="font-weight:800;color:#fff">1</span><div><b>Register your shop</b>Add your phone number, full address and pin your exact spot on the map.</div></li>
+          <li><span class="ico-box" style="font-weight:800;color:#fff">2</span><div><b>Get approved</b>An admin checks your address and map pin, then approves your shop.</div></li>
+          <li><span class="ico-box" style="font-weight:800;color:#fff">3</span><div><b>Start selling</b>Pick items, set prices and offers, and customers within 5 km find you.</div></li>
+        </ul>
+      </aside>
+      <form class="auth-form" id="form" novalidate>
+        <h1>Register your shop</h1>
+        <p class="sub">It takes about three minutes. A correct address and pin help customers find you.</p>
+        <div class="field-row">
+          <div class="field"><label for="name">Your name</label><input id="name" type="text" autocomplete="name" maxlength="60" required></div>
+          <div class="field"><label for="shop_name">Shop name</label><input id="shop_name" type="text" maxlength="60" required></div>
+        </div>
+        <div class="field">
+          <label for="email">Email</label>
+          <input id="email" type="email" autocomplete="email" required>
+        </div>
+        <div class="field-row">
+          <div class="field"><label for="password">Password</label>
+            <input id="password" type="password" autocomplete="new-password" minlength="8" required>
+            <small>At least 8 characters.</small></div>
+          <div class="field"><label for="phone">Shop mobile number</label>
+            <input id="phone" type="tel" inputmode="numeric" autocomplete="tel" placeholder="10-digit number" required>
+            <small>Shown on your shop page so customers can call.</small></div>
+        </div>
+
+        <div class="fieldset" id="addrBox"></div>
+
+        <button class="btn block" id="submit" type="submit">Register shop</button>
+        <div class="note" id="note" hidden role="alert"></div>
+        <p class="switch">Already registered? <a href="/login.html">Log in</a></p>
+      </form>
+    </div>
+  </main>
+
+  <footer id="site-footer"></footer>
+
+  <script src="/vendor/leaflet/leaflet.js"></script>
+  <script src="/art.js"></script>
+  <script src="/common.js"></script>
+  <script src="/map.js"></script>
+  <script>
+    renderHeader();
+    renderFooter();
+    let form = null;
+    api("/api/config").then(r => { form = shopLocationForm(document.getElementById("addrBox"), { states: r.ok ? r.data.states : [] }); window.shopForm = form; });
+
+    document.getElementById("form").addEventListener("submit", async e => {
+      e.preventDefault();
+      const btn = document.getElementById("submit");
+      const note = document.getElementById("note");
+      const show = (msg, type) => { note.className = "note " + type; note.textContent = msg; note.hidden = false; };
+      if (!form) return;
+      const problem = form.validate();
+      if (problem) { show(problem, "err"); return; }
+      note.hidden = true;
+      btn.disabled = true;
+      const body = Object.assign({
+        name: document.getElementById("name").value,
+        shop_name: document.getElementById("shop_name").value,
+        email: document.getElementById("email").value,
+        password: document.getElementById("password").value,
+        phone: document.getElementById("phone").value
+      }, form.value());
+      const r = await api("/api/register", { method: "POST", body });
+      btn.disabled = false;
+      show(r.data.message || r.data.error || "Something went wrong", r.ok ? "ok" : "err");
+      if (r.ok) { document.getElementById("form").reset(); window.scrollTo({ top: 0, behavior: "smooth" }); }
+    });
+  </script>
+</body>
+</html>

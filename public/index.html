@@ -1,0 +1,301 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Local Marketplace - shop from stores near you</title>
+  <link rel="stylesheet" href="/style.css">
+</head>
+<body>
+  <header id="site-header"></header>
+
+  <main>
+    <!-- ===== hero carousel (short and to the point) ===== -->
+    <section class="hero" aria-roledescription="carousel" aria-label="Featured">
+      <div class="hero-box" id="heroBox">
+
+        <div class="slide s1 on" aria-roledescription="slide" aria-label="1 of 3">
+          <div>
+            <span class="kicker">Within 5 km</span>
+            <h1>Shop from stores near you.</h1>
+            <p>See what is in stock before you go.</p>
+            <div class="actions">
+              <button class="btn orange" id="heroFind" type="button"></button>
+              <a class="btn outline" href="/products.html">Browse all</a>
+            </div>
+          </div>
+          <div class="slide-visual" aria-hidden="true">
+            <div class="radar">
+              <div class="ring r3"></div><div class="ring r2"></div><div class="ring r1"></div><div class="you-pin" id="youPin"></div>
+              <span class="pin" id="pin1" style="left:6%;top:18%"></span>
+              <span class="pin" id="pin2" style="right:2%;top:30%"></span>
+              <span class="pin" id="pin3" style="left:2%;bottom:20%"></span>
+              <span class="pin" id="pin4" style="right:8%;bottom:10%"></span>
+              <span class="radius-label">5 km radius</span>
+            </div>
+          </div>
+        </div>
+
+        <div class="slide s2" aria-roledescription="slide" aria-label="2 of 3">
+          <div>
+            <span class="kicker">Offers</span>
+            <h1>Real offers from local shops.</h1>
+            <p>Discounts set by the shop owners.</p>
+            <div class="actions">
+              <a class="btn orange" href="/products.html?deals=1&sort=discount">See offers</a>
+            </div>
+          </div>
+          <div class="slide-visual" id="offerVisual" aria-hidden="true"></div>
+        </div>
+
+        <div class="slide s3" aria-roledescription="slide" aria-label="3 of 3">
+          <div>
+            <span class="kicker">For shop owners</span>
+            <h1>Own a shop? Sell online.</h1>
+            <p>List your products in minutes.</p>
+            <div class="actions">
+              <a class="btn white" href="/register.html">Open your shop</a>
+              <a class="btn outline" href="/login.html">Login</a>
+            </div>
+          </div>
+          <div class="slide-visual" aria-hidden="true"><div class="shopfront-art" id="shopArt"></div></div>
+        </div>
+
+        <button class="hero-arrow prev" id="heroPrev" type="button" aria-label="Previous slide"></button>
+        <button class="hero-arrow next" id="heroNext" type="button" aria-label="Next slide"></button>
+        <div class="hero-dots" id="heroDots"></div>
+      </div>
+    </section>
+
+    <div class="wrap">
+      <div class="locstrip" id="locStrip"></div>
+
+      <section class="section tight" id="categories">
+        <div class="section-head"><h2>Shop by category</h2><a class="more-link" href="/products.html">View all</a></div>
+        <div class="cat-grid" id="catCircles"></div>
+      </section>
+
+      <section class="section tight" id="recSection" hidden>
+        <div class="section-head"><div><h2>Recommended for you</h2><p id="recSub"></p></div><a class="more-link" href="/products.html">See more</a></div>
+        <div id="recRail"></div>
+      </section>
+
+      <section class="section tight" id="picksSection" hidden>
+        <div class="section-head">
+          <div class="tabs-inline" role="tablist" aria-label="Offers and new arrivals">
+            <button class="on" id="tabOffers" role="tab" aria-selected="true" type="button">Offers</button>
+            <button id="tabNew" role="tab" aria-selected="false" type="button">New arrivals</button>
+          </div>
+          <a class="more-link" id="picksMore" href="/products.html?deals=1&sort=discount">View all</a>
+        </div>
+        <div id="offersRail"></div>
+        <div id="newRail" hidden></div>
+      </section>
+
+      <section class="section tight" id="shopsSection" hidden>
+        <div class="section-head"><div><h2>Shops near you</h2><p id="shopsSub"></p></div><a class="more-link" href="/products.html">Browse items</a></div>
+        <div id="shopsRail"></div>
+      </section>
+
+      <div class="steps-strip" id="how">
+        <div><span class="n">1</span> Set your location</div>
+        <div><span class="n">2</span> See what is in stock</div>
+        <div><span class="n">3</span> Call or walk in</div>
+      </div>
+
+      <div class="cta-bar">
+        <span>Own a shop?</span>
+        <a class="btn small" href="/register.html">Open your online shop</a>
+      </div>
+    </div>
+  </main>
+
+  <footer id="site-footer"></footer>
+
+  <script src="/art.js"></script>
+  <script src="/common.js"></script>
+  <script>
+    const $ = id => document.getElementById(id);
+    let cats = [];
+
+    /* ---------- hero carousel ---------- */
+    (function carousel() {
+      const slides = [...document.querySelectorAll("#heroBox .slide")];
+      const dots = $("heroDots");
+      let i = 0, timer = null;
+      const reduce = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+      slides.forEach((_, n) => {
+        const b = el("button", n === 0 ? "on" : "");
+        b.type = "button";
+        b.setAttribute("aria-label", "Show slide " + (n + 1));
+        b.onclick = () => { show(n); restart(); };
+        dots.appendChild(b);
+      });
+      function show(n) {
+        i = (n + slides.length) % slides.length;
+        slides.forEach((s, k) => s.classList.toggle("on", k === i));
+        [...dots.children].forEach((d, k) => d.classList.toggle("on", k === i));
+      }
+      function restart() { stop(); if (!reduce) timer = setInterval(() => show(i + 1), 6500); }
+      function stop() { clearInterval(timer); }
+      $("heroPrev").appendChild(ico("left", 20)); $("heroNext").appendChild(ico("right", 20));
+      $("heroPrev").onclick = () => { show(i - 1); restart(); };
+      $("heroNext").onclick = () => { show(i + 1); restart(); };
+      const box = $("heroBox");
+      box.addEventListener("mouseenter", stop); box.addEventListener("mouseleave", restart);
+      box.addEventListener("focusin", stop); box.addEventListener("focusout", restart);
+      restart();
+    })();
+
+    /* ---------- hero art built with icons ---------- */
+    function setPin(node, name, km) { node.innerHTML = ""; node.append(ico("pin", 14), document.createTextNode(name + " "), el("small", "", km)); }
+    [["Pottery", "0.9 km"], ["Textiles", "1.8 km"], ["Farm store", "3.2 km"], ["Tech corner", "4.6 km"]].forEach(([n, k], i) => setPin($("pin" + (i + 1)), n, k));
+    $("youPin").appendChild(ico("user", 22));
+    $("heroFind").append(ico("locate", 18), document.createTextNode(" Find shops near me"));
+    $("shopArt").innerHTML = storefrontSvg();
+    document.querySelectorAll("#how .n").forEach(n => { n.style.cssText = ""; });
+
+    /* ---------- location ---------- */
+    function pickPlace() { openLocationPicker(() => refresh()); }
+    $("heroFind").onclick = pickPlace;
+
+    function drawLocStrip() {
+      const strip = $("locStrip");
+      strip.innerHTML = "";
+      const p = place.get();
+      const left = el("div");
+      const right = el("div", "actions");
+      if (!p) {
+        left.append(ico("pin", 18), document.createTextNode(" "), el("b", "", "Set your location"), document.createTextNode(" to see shops within 5 km."));
+        const b = el("button", "btn small", "Set location"); b.type = "button"; b.onclick = pickPlace;
+        right.appendChild(b);
+      } else {
+        left.append(ico("pin", 18), document.createTextNode(" Showing "));
+        left.appendChild(el("b", "", place.near ? "shops within" : "all shops"));
+        if (place.near) {
+          const sel = el("select");
+          sel.setAttribute("aria-label", "Search distance");
+          [["1", "1 km"], ["2", "2 km"], ["5", "5 km"], ["10", "10 km"], ["25", "25 km"], ["all", "Anywhere"]].forEach(([v, t]) => {
+            const o = el("option", "", t); o.value = v; sel.appendChild(o);
+          });
+          sel.value = place.radius;
+          sel.onchange = () => { place.radius = sel.value; refresh(); };
+          left.append(document.createTextNode(" "), sel, document.createTextNode(" of "), el("b", "", p.label));
+        } else {
+          left.append(document.createTextNode(" · your place: "), el("b", "", p.label));
+        }
+        const change = el("button", "linkbtn", "Change"); change.type = "button"; change.onclick = pickPlace;
+        right.appendChild(change);
+        if (!place.near) { const near = el("button", "btn small", "Show nearby only"); near.type = "button"; near.onclick = () => { place.radius = "5"; refresh(); }; right.appendChild(near); }
+      }
+      strip.append(left, right);
+    }
+
+    /* ---------- categories ---------- */
+    function drawCategories() {
+      const box = $("catCircles");
+      box.innerHTML = "";
+      cats.forEach(c => {
+        const a = el("a", "cat-card");
+        a.href = "/products.html?category=" + encodeURIComponent(c.name);
+        const disc = el("div", "disc");
+        disc.style.background = tileColor(cats, c.name);
+        disc.appendChild(productArt(CATEGORY_ART[c.name], c.name));
+        a.append(disc, el("span", "", c.name));
+        box.appendChild(a);
+      });
+    }
+
+    /* ---------- rows ---------- */
+    const scope = () => place.near ? "Near " + place.get().label : "From all local shops";
+    const api2 = extra => "/api/products?" + (place.query() ? place.query() + "&" : "") + extra;
+
+    /* the categories this visitor looked at most (saved by the product page) */
+    function likedCategories() {
+      try {
+        const seen = JSON.parse(localStorage.getItem("likes") || "[]");
+        const count = {};
+        seen.forEach(c => { count[c] = (count[c] || 0) + 1; });
+        return Object.keys(count).sort((a, b) => count[b] - count[a]).slice(0, 3);
+      } catch (e) { return []; }
+    }
+
+    function showTab(which) {
+      const offers = which === "offers";
+      $("offersRail").hidden = !offers; $("newRail").hidden = offers;
+      $("tabOffers").classList.toggle("on", offers); $("tabNew").classList.toggle("on", !offers);
+      $("tabOffers").setAttribute("aria-selected", offers); $("tabNew").setAttribute("aria-selected", !offers);
+      $("picksMore").href = offers ? "/products.html?deals=1&sort=discount" : "/products.html?sort=new";
+    }
+    $("tabOffers").onclick = () => showTab("offers");
+    $("tabNew").onclick = () => showTab("new");
+
+    function fillRow(sectionId, boxId, items) {
+      const sec = $(sectionId), box = $(boxId);
+      box.innerHTML = "";
+      if (!items.length) { if (sectionId !== "picksSection") sec.hidden = true; return false; }
+      sec.hidden = false;
+      box.appendChild(makeRail(items.map(p => productCard(p, cats))));
+      return true;
+    }
+
+    async function drawRows() {
+      ["recRail", "offersRail"].forEach(id => { const b = $(id); b.innerHTML = ""; const r = el("div", "rail"); r.appendChild(skeletons(6)); b.appendChild(r); });
+      $("recSection").hidden = false; $("picksSection").hidden = false;
+      const likes = likedCategories();
+      const rq = (place.query() ? place.query() + "&" : "") + "limit=12" + (likes.length ? "&likes=" + encodeURIComponent(likes.join(",")) : "");
+      const [rec, offers, fresh] = await Promise.all([
+        api("/api/recommended?" + rq), api(api2("deals=1&sort=discount&limit=12")), api(api2("sort=new&limit=12"))]);
+
+      if (fillRow("recSection", "recRail", rec.ok ? rec.data.items : [])) {
+        $("recSub").textContent = (likes.length ? "Based on what you viewed · " : "Popular picks · ") + scope();
+      }
+      const hasOffers = fillRow("picksSection", "offersRail", offers.ok ? offers.data.items : []);
+      const hasNew = fillRow("picksSection", "newRail", fresh.ok ? fresh.data.items : []);
+      $("picksSection").hidden = !(hasOffers || hasNew);
+      $("tabOffers").hidden = !hasOffers; $("tabNew").hidden = !hasNew;
+      showTab(hasOffers ? "offers" : "new");
+
+      // slide 2: floating offer cards made from real offers
+      const vis = $("offerVisual");
+      vis.innerHTML = "";
+      const top = offers.ok ? offers.data.items.slice(0, 3) : [];
+      if (top.length) {
+        const spots = ["left:2%;top:6%;transform:rotate(-6deg)", "left:34%;top:26%;transform:rotate(3deg);z-index:2", "right:0;top:2%;transform:rotate(7deg)"];
+        top.forEach((p, k) => {
+          const m = el("div", "mini");
+          m.style.cssText = spots[k];
+          const e = el("div", "e"); e.style.background = tileColor(cats, p.category); e.appendChild(productArt(p.name, p.category));
+          const pr = el("div", "pr", money(p.price));
+          pr.append(el("s", "", money(p.mrp)), el("span", "off", p.discount + "% off"));
+          m.append(e, el("b", "", p.name), pr);
+          vis.appendChild(m);
+        });
+      } else { const sf = el("div", "shopfront-art"); sf.innerHTML = storefrontSvg(); vis.appendChild(sf); }
+    }
+
+    async function drawShops() {
+      const sec = $("shopsSection"), box = $("shopsRail");
+      box.innerHTML = "";
+      if (!place.near) { sec.hidden = true; return; }
+      const r = await api("/api/nearby-shops?" + place.query());
+      if (!r.ok || !r.data.length) { sec.hidden = true; return; }
+      sec.hidden = false;
+      $("shopsSub").textContent = r.data.length + (r.data.length === 1 ? " shop" : " shops") + " · nearest first";
+      box.appendChild(makeRail(r.data.map(shopCard)));
+      r.data.slice(0, 4).forEach((s, k) => { const pin = $("pin" + (k + 1)); if (pin) setPin(pin, s.shop_name, fmtKm(s.distance_km)); });
+    }
+
+    function refresh() {
+      if (window.redrawLocationChip) window.redrawLocationChip();
+      drawLocStrip();
+      drawRows();
+      drawShops();
+    }
+
+    renderHeader({ location: () => refresh() });
+    renderFooter();
+    loadCategories().then(c => { cats = c; drawCategories(); refresh(); });
+  </script>
+</body>
+</html>

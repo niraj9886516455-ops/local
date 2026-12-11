@@ -1,0 +1,117 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Sell products - Local Marketplace</title>
+  <link rel="stylesheet" href="/style.css">
+</head>
+<body>
+  <header id="site-header"></header>
+
+  <main class="wrap">
+    <h1 class="page-title">Sell products</h1>
+    <p class="page-sub">Pick an item from the catalog, set your own price, and add your own photo with a caption. Add an old price to show an offer.</p>
+
+    <div class="filters">
+      <input id="find" type="search" placeholder="Find an item" aria-label="Find an item">
+      <select id="cat" aria-label="Filter by category"><option value="">All categories</option></select>
+    </div>
+
+    <div class="grid wide" id="grid"></div>
+    <div class="empty" id="empty" hidden>
+      <strong>No items match</strong>
+      Try another word or category.
+    </div>
+  </main>
+
+  <footer id="site-footer"></footer>
+
+  <script src="/art.js"></script>
+  <script src="/common.js"></script>
+  <script>
+    if (requireRole("vendor")) {
+      renderHeader();
+      renderFooter();
+      let items = [];
+      let cats = [];
+
+      function draw() {
+        const q = document.getElementById("find").value.trim().toLowerCase();
+        const c = document.getElementById("cat").value;
+        const grid = document.getElementById("grid");
+        grid.innerHTML = "";
+        const shown = items.filter(i => (!c || i.category === c) && (!q || i.name.toLowerCase().includes(q)));
+        document.getElementById("empty").hidden = shown.length !== 0;
+
+        shown.forEach(item => {
+          const card = el("article", "card");
+          const tile = el("div", "tile"); tile.appendChild(productArt(item.name, item.category));
+          tile.style.background = tileColor(cats, item.category);
+          const body = el("div", "card-body");
+          body.append(el("div", "card-cat", item.category), el("h3", "card-name", item.name));
+
+          const actions = el("div", "card-actions");
+          if (item.listed) {
+            actions.appendChild(el("div", "listed", "✓ In your shop"));
+          } else {
+            const row = el("div", "two");
+            const price = el("input");
+            price.type = "number"; price.min = "1"; price.step = "any"; price.placeholder = "Your price ₹";
+            price.setAttribute("aria-label", "Your price for " + item.name);
+            const mrp = el("input");
+            mrp.type = "number"; mrp.min = "1"; mrp.step = "any"; mrp.placeholder = "Old price ₹";
+            mrp.setAttribute("aria-label", "Original price for " + item.name + " (optional, shows an offer)");
+            row.append(price, mrp);
+
+            // optional: your own photo + a caption written for it
+            let chosen = null;
+            const more = el("details", "more-opts");
+            more.appendChild(el("summary", "", "Add your photo & caption"));
+            const picked = el("small", "muted", "No photo chosen yet");
+            const pick = photoButton("Choose photo", f => { chosen = f; picked.textContent = "✓ " + f.name; });
+            const photoRow = el("div", "photo-row"); photoRow.append(pick, picked);
+            const cap = captionBox("", "Caption for " + item.name);
+            more.append(photoRow, cap);
+
+            const btn = el("button", "btn small", "Sell this");
+            btn.type = "button";
+            btn.onclick = () => sell(item, price, mrp, cap.textarea, chosen, btn);
+            actions.append(row, more, btn);
+          }
+          body.appendChild(actions);
+          card.append(tile, body);
+          grid.appendChild(card);
+        });
+      }
+
+      async function sell(item, priceInput, mrpInput, captionInput, file, btn) {
+        btn.disabled = true;
+        const body = { catalog_id: item.id, price: priceInput.value };
+        if (mrpInput.value) body.mrp = mrpInput.value;
+        if (captionInput.value.trim()) body.caption = captionInput.value.trim();
+        const r = await api("/api/vendor/listings", { method: "POST", body });
+        if (!r.ok) { btn.disabled = false; toast(r.data.error || "Could not add item", "err"); return; }
+        item.listed = true;
+        if (file) {
+          const up = await uploadPhoto(item.id, file);
+          if (!up.ok) toast("Item added, but the photo could not be saved: " + (up.data.error || "try again in My listings"), "err");
+          else toast(item.name + " added with your photo");
+        } else toast(item.name + " added to your shop. You can add a photo in My listings.");
+        draw();
+      }
+
+      (async () => {
+        cats = await loadCategories();
+        const select = document.getElementById("cat");
+        cats.forEach(c => { const o = el("option", "", c.name); o.value = c.name; select.appendChild(o); });
+        const r = await api("/api/catalog");
+        if (r.ok) { items = r.data; draw(); }
+        else toast(r.data.error || "Could not load the catalog", "err");
+      })();
+      document.getElementById("find").addEventListener("input", draw);
+      document.getElementById("cat").addEventListener("change", draw);
+    }
+  </script>
+</body>
+</html>
