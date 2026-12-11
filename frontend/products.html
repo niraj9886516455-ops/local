@@ -1,0 +1,236 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Browse items - Local Marketplace</title>
+  <link rel="stylesheet" href="/style.css">
+</head>
+<body>
+  <header id="site-header"></header>
+
+  <main class="wrap">
+    <div class="page-head">
+      <h1 id="pageTitle">All items</h1>
+      <p class="muted" id="pageSub"></p>
+    </div>
+
+    <!-- asks for a place until one is chosen -->
+    <section class="find" id="find" hidden>
+      <div>
+        <h1>Find shops within 5 km of you</h1>
+        <p>Choose where you are and we will show only what nearby shops have available right now.</p>
+      </div>
+      <div class="box" id="findBox"></div>
+    </section>
+
+    <div class="locstrip" id="nearBar" hidden></div>
+
+    <div class="listing" id="listing" hidden>
+      <aside class="filters-panel" id="filters" aria-label="Filters">
+        <div class="filter-block">
+          <h3>Category</h3>
+          <div class="pill-list" id="catList"></div>
+        </div>
+        <div class="filter-block">
+          <h3>Sort by</h3>
+          <select id="sort" aria-label="Sort products">
+            <option value="nearest">Nearest first</option>
+            <option value="new">Newest</option>
+            <option value="discount">Biggest discount</option>
+            <option value="price_asc">Price: low to high</option>
+            <option value="price_desc">Price: high to low</option>
+          </select>
+        </div>
+        <div class="filter-block">
+          <h3>Price (₹)</h3>
+          <div class="price-row2">
+            <input id="minP" type="number" min="0" placeholder="Min" aria-label="Minimum price">
+            <span>–</span>
+            <input id="maxP" type="number" min="0" placeholder="Max" aria-label="Maximum price">
+          </div>
+        </div>
+        <div class="filter-block">
+          <label class="check"><input type="checkbox" id="dealsOnly"> Offers only</label>
+        </div>
+        <button class="btn ghost small" id="clearFilters" type="button">Clear filters</button>
+      </aside>
+
+      <section>
+        <div class="results-head">
+          <h2><span id="title">Items</span><span class="count" id="count"></span></h2>
+          <button class="btn ghost small filter-toggle" id="filterToggle" type="button"></button>
+        </div>
+        <div class="grid" id="grid"></div>
+        <div class="empty" id="empty" hidden>
+          <strong id="emptyTitle">Nothing found</strong>
+          <span id="emptyText"></span>
+          <div class="row" id="emptyActions"></div>
+        </div>
+        <div class="more" id="more" hidden>
+          <div id="moreInfo"></div>
+          <button class="btn ghost" id="moreBtn" type="button">Show more</button>
+        </div>
+      </section>
+    </div>
+  </main>
+
+  <footer id="site-footer"></footer>
+
+  <script src="/art.js"></script>
+  <script src="/common.js"></script>
+  <script>
+    const PAGE = 24;
+    const $ = id => document.getElementById(id);
+    const url = new URLSearchParams(window.location.search);
+    let category = url.get("category") || "";
+    let search = url.get("search") || "";
+    let offset = 0, total = 0, ticket = 0, cats = [];
+    let sortTouched = !!url.get("sort");
+
+    const ready = () => !!place.get() || place.radius === "all";
+
+    function drawCategoryList() {
+      const box = $("catList");
+      box.innerHTML = "";
+      [{ name: "", label: "All categories" }, ...cats.map(c => ({ name: c.name, label: c.emoji + " " + c.name }))].forEach(c => {
+        const b = el("button", c.name === category ? "active" : "", c.label);
+        b.type = "button";
+        b.onclick = () => { category = c.name; drawCategoryList(); loadProducts(true); };
+        box.appendChild(b);
+      });
+    }
+
+    function drawFind() {
+      const box = $("findBox");
+      box.innerHTML = "";
+      const done = () => { if (place.radius === "all") place.radius = "5"; refresh(); };
+      const w = locationWidget(p => { place.set(p); done(); });
+      const demo = el("button", "linkbtn", "Use the demo area");
+      demo.type = "button";
+      demo.onclick = async () => { const r = await api("/api/config"); if (r.ok) { place.set(r.data.demo); done(); } };
+      const all = el("button", "linkbtn", "or browse all shops");
+      all.type = "button";
+      all.onclick = () => { place.radius = "all"; refresh(); };
+      const extra = el("div");
+      extra.style.cssText = "margin-top:12px;display:flex;gap:16px;flex-wrap:wrap;font-size:14px";
+      extra.append(demo, all);
+      box.append(w, extra);
+    }
+
+    function drawNearBar() {
+      const bar = $("nearBar");
+      bar.innerHTML = "";
+      const p = place.get();
+      const left = el("div"), right = el("div", "actions");
+      left.append(ico("pin", 18), document.createTextNode(" Showing items from "));
+      if (place.near) {
+        const sel = el("select");
+        sel.setAttribute("aria-label", "Search distance");
+        [["1", "1 km"], ["2", "2 km"], ["5", "5 km"], ["10", "10 km"], ["25", "25 km"], ["all", "Anywhere"]].forEach(([v, t]) => { const o = el("option", "", t); o.value = v; sel.appendChild(o); });
+        sel.value = place.radius;
+        sel.onchange = () => { place.radius = sel.value; refresh(); };
+        left.append(el("b", "", "shops within "), sel, document.createTextNode(" of "), el("b", "", p.label));
+      } else {
+        left.appendChild(el("b", "", "all shops"));
+      }
+      const change = el("button", "linkbtn", p ? "Change place" : "Set my location");
+      change.type = "button";
+      change.onclick = () => openLocationPicker(() => refresh());
+      right.appendChild(change);
+      if (!place.near && p) { const n = el("button", "btn small", "Show nearby only"); n.type = "button"; n.onclick = () => { place.radius = "5"; refresh(); }; right.appendChild(n); }
+      bar.append(left, right);
+    }
+
+    function refresh() {
+      const isReady = ready();
+      $("find").hidden = isReady;
+      $("nearBar").hidden = !isReady;
+      $("listing").hidden = !isReady;
+      if (window.redrawLocationChip) window.redrawLocationChip();
+      if (!isReady) { drawFind(); return; }
+      drawNearBar();
+      const nearest = $("sort").querySelector('option[value="nearest"]');
+      nearest.hidden = nearest.disabled = !place.near;
+      if (!place.near && $("sort").value === "nearest") $("sort").value = "new";
+      if (place.near && !sortTouched) $("sort").value = "nearest";
+      loadProducts(true);
+    }
+
+    async function loadProducts(reset) {
+      if (reset) { offset = 0; $("grid").innerHTML = ""; $("grid").appendChild(skeletons(8)); }
+      const mine = ++ticket;                                  // ignore answers that arrive late
+      const params = new URLSearchParams();
+      if (category) params.set("category", category);
+      if (search) params.set("search", search);
+      if ($("dealsOnly").checked) params.set("deals", "1");
+      params.set("sort", $("sort").value);
+      if ($("minP").value) params.set("min_price", $("minP").value);
+      if ($("maxP").value) params.set("max_price", $("maxP").value);
+      params.set("offset", offset); params.set("limit", PAGE);
+      const q = place.query();
+      const r = await api("/api/products?" + (q ? q + "&" : "") + params.toString());
+      if (mine !== ticket) return;
+      const grid = $("grid");
+      if (offset === 0) grid.innerHTML = "";
+      if (!r.ok) { showEmpty("Items could not be loaded", r.data.error || "Please try again.", []); return; }
+      total = r.data.total;
+      r.data.items.forEach(item => grid.appendChild(productCard(item, cats)));
+      offset += r.data.items.length;
+
+      const title = search ? "Results for “" + search + "”" : (category || ($("dealsOnly").checked ? "Offers" : "All items"));
+      $("title").textContent = title;
+      $("pageTitle").textContent = title;
+      $("pageSub").textContent = place.near ? "From shops within " + place.radius + " km of " + place.get().label : "From all local shops";
+      $("count").textContent = total + (total === 1 ? " item" : " items");
+      $("empty").hidden = total !== 0;
+      $("more").hidden = offset >= total;
+      $("moreInfo").textContent = "Showing " + offset + " of " + total + " items";
+      if (total === 0) emptyMessage();
+    }
+
+    function emptyMessage() {
+      const actions = [];
+      if (place.near) {
+        const bigger = { "1": "5", "2": "5", "5": "10", "10": "25", "25": "all" }[place.radius];
+        if (bigger) actions.push([bigger === "all" ? "Search all shops" : "Try " + bigger + " km", () => { place.radius = bigger; refresh(); }]);
+      }
+      if (category || search || $("minP").value || $("maxP").value || $("dealsOnly").checked) actions.push(["Clear filters", clearFilters]);
+      showEmpty(place.near ? "No items within " + place.radius + " km" : "No items found",
+                place.near ? "No nearby shop has a matching item available right now." : "Try a different word or category.", actions);
+    }
+
+    function showEmpty(title, text, actions) {
+      $("empty").hidden = false; $("more").hidden = true;
+      $("emptyTitle").textContent = title; $("emptyText").textContent = text;
+      const row = $("emptyActions");
+      row.innerHTML = "";
+      actions.forEach(([label, fn]) => { const b = el("button", "btn small", label); b.type = "button"; b.onclick = fn; row.appendChild(b); });
+    }
+
+    function clearFilters() {
+      category = ""; search = ""; $("minP").value = ""; $("maxP").value = ""; $("dealsOnly").checked = false;
+      document.querySelector("#site-header .search input").value = "";
+      drawCategoryList(); loadProducts(true);
+    }
+
+    renderHeader({
+      search: v => { search = v; loadProducts(true); },
+      searchValue: search,
+      location: () => refresh()
+    });
+    renderFooter();
+    if (url.get("deals") === "1") $("dealsOnly").checked = true;
+    if (url.get("sort")) { const s = $("sort"); if ([...s.options].some(o => o.value === url.get("sort"))) s.value = url.get("sort"); }
+    $("sort").addEventListener("change", () => { sortTouched = true; loadProducts(true); });
+    ["minP", "maxP"].forEach(id => $(id).addEventListener("change", () => loadProducts(true)));
+    $("dealsOnly").addEventListener("change", () => loadProducts(true));
+    $("clearFilters").onclick = clearFilters;
+    $("moreBtn").onclick = () => loadProducts(false);
+    $("filterToggle").append(ico("sliders", 15), document.createTextNode(" Filters & sort"));
+    $("filterToggle").onclick = () => $("filters").classList.toggle("open");
+
+    loadCategories().then(c => { cats = c; drawCategoryList(); refresh(); });
+  </script>
+</body>
+</html>

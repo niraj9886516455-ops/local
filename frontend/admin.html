@@ -1,0 +1,212 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Admin - Local Marketplace</title>
+  <link rel="stylesheet" href="/style.css">
+  <style>
+    .tabs { display: flex; gap: 8px; flex-wrap: wrap; margin: 6px 0 14px; align-items: center; }
+    .tabs button { border: 1.5px solid var(--line); background: #fff; border-radius: 999px; padding: 8px 16px; font-weight: 700; cursor: pointer; }
+    .tabs button.on { background: var(--navy); color: #fff; border-color: var(--navy); }
+    .tabs input { margin-left: auto; padding: 10px 14px; border: 1.5px solid var(--line); border-radius: 999px; min-width: 220px; }
+    td.stack b { display: block; }
+    td.stack small, td small { color: var(--muted); display: block; }
+    .contact a { display: inline-flex; align-items: center; gap: 6px; font-weight: 700; color: var(--navy); margin-right: 10px; }
+    .contact .phone { font-size: 15px; display: block; margin-bottom: 4px; }
+    .verify-box { display: grid; gap: 6px; min-width: 220px; }
+    .verify-box input[type="text"] { padding: 8px 10px; border: 1.5px solid var(--line); border-radius: 8px; width: 100%; }
+    .verified-tag { color: var(--leaf); font-weight: 700; font-size: 13px; }
+    .unverified-tag { color: #8e6200; font-weight: 700; font-size: 13px; }
+    table { min-width: 1000px; }
+  </style>
+</head>
+<body>
+  <header id="site-header"></header>
+
+  <main class="wrap">
+    <h1 class="page-title">Admin panel</h1>
+    <p class="page-sub">Check each new shop (call the number, look at the address and map pin), then approve or reject it.</p>
+
+    <div class="stats" id="stats"></div>
+
+    <h2 style="margin:26px 0 10px">Shops</h2>
+    <div class="tabs" id="tabs"></div>
+    <div class="table-wrap">
+      <table>
+        <thead><tr><th>Shop</th><th>Contact</th><th>Address and map pin</th><th>Verification</th><th>Status</th><th>Action</th></tr></thead>
+        <tbody id="rows"></tbody>
+      </table>
+    </div>
+
+    <h2 style="margin:30px 0 10px">Add an item to the catalog</h2>
+    <form class="panel inline-form" id="catForm">
+      <div class="field"><label for="cname">Item name</label>
+        <input id="cname" type="text" maxlength="60" required></div>
+      <div class="field"><label for="ccat">Category</label>
+        <select id="ccat" required></select></div>
+      <button class="btn" type="submit">Add item</button>
+    </form>
+  </main>
+
+  <footer id="site-footer"></footer>
+
+  <script src="/art.js"></script>
+  <script src="/common.js"></script>
+  <script>
+    if (requireRole("admin")) {
+      renderHeader();
+      renderFooter();
+      let vendors = [];
+      let tab = "";          // "" = decide automatically on first load
+      let query = "";
+
+      async function loadStats() {
+        const r = await api("/api/admin/stats");
+        if (!r.ok) return;
+        const box = document.getElementById("stats");
+        box.innerHTML = "";
+        [["vendors", "Shops"], ["pending", "Waiting for approval"], ["products", "Products for sale"], ["catalog", "Catalog items"]].forEach(([k, label]) => {
+          const s = el("div", "stat");
+          s.append(el("b", "", String(r.data[k])), el("span", "", label));
+          box.appendChild(s);
+        });
+      }
+
+      function niceDate(value) {
+        const d = new Date(value);
+        return isNaN(d) ? "" : d.toLocaleDateString("en-IN", { day: "numeric", month: "short", year: "numeric" });
+      }
+      function nicePhone(p) { return p && p.length === 10 ? "+91 " + p.slice(0, 5) + " " + p.slice(5) : (p || ""); }
+
+      function drawTabs() {
+        const box = document.getElementById("tabs");
+        box.innerHTML = "";
+        const count = s => vendors.filter(v => s === "all" || v.status === s).length;
+        [["pending", "Pending"], ["approved", "Approved"], ["rejected", "Rejected"], ["all", "All"]].forEach(([key, label]) => {
+          const b = el("button", tab === key ? "on" : "", label + " (" + count(key) + ")");
+          b.type = "button";
+          b.onclick = () => { tab = key; drawTabs(); drawRows(); };
+          box.appendChild(b);
+        });
+        const s = el("input");
+        s.type = "search"; s.placeholder = "Search name, phone, email or shop"; s.value = query;
+        s.setAttribute("aria-label", "Search shops");
+        s.addEventListener("input", () => { query = s.value.trim().toLowerCase(); drawRows(); });
+        box.appendChild(s);
+      }
+
+      async function loadVendors() {
+        const r = await api("/api/admin/vendors");
+        if (!r.ok) { toast(r.data.error || "Could not load shops", "err"); return; }
+        vendors = r.data;
+        if (!tab) tab = vendors.some(v => v.status === "pending") ? "pending" : "all";
+        drawTabs();
+        drawRows();
+      }
+
+      function drawRows() {
+        const tbody = document.getElementById("rows");
+        tbody.innerHTML = "";
+        const list = vendors.filter(v => (tab === "all" || v.status === tab) &&
+          (!query || [v.name, v.shop_name, v.email, v.phone].some(x => (x || "").toLowerCase().includes(query))));
+        if (list.length === 0) {
+          const tr = el("tr"); const td = el("td", "", "No shops here."); td.colSpan = 6; tr.appendChild(td); tbody.appendChild(tr); return;
+        }
+        list.forEach(v => {
+          const tr = el("tr");
+
+          // shop + owner
+          const shop = el("td", "stack");
+          shop.append(el("b", "", v.shop_name), el("small", "", "Owner: " + v.name), el("small", "", "Registered " + niceDate(v.created)));
+          tr.appendChild(shop);
+
+          // contact: phone with call + WhatsApp, and email
+          const contact = el("td", "contact");
+          if (v.phone) {
+            const ph = el("a", "phone"); ph.href = "tel:+91" + v.phone; ph.append(ico("phone", 15), document.createTextNode(nicePhone(v.phone)));
+            const wa = el("a"); wa.href = "https://wa.me/91" + v.phone; wa.target = "_blank"; wa.rel = "noopener"; wa.append(ico("chat", 15), document.createTextNode("WhatsApp"));
+            contact.append(ph, wa);
+          } else contact.appendChild(el("span", "unverified-tag", "No phone number"));
+          contact.appendChild(el("small", "", v.email));
+          tr.appendChild(contact);
+
+          // address + pin
+          const addr = el("td");
+          addr.appendChild(document.createTextNode(v.address || v.area || "-"));
+          if (v.has_location) {
+            const how = { gps: "GPS", search: "Search", pin: "Placed by hand" }[v.loc_source] || "Placed by hand";
+            addr.appendChild(el("small", "", "Pin: " + how + (v.accuracy_m != null ? " ±" + v.accuracy_m + " m" : "")));
+            const link = el("a", "", "View on map");
+            link.href = "https://www.openstreetmap.org/?mlat=" + v.lat + "&mlon=" + v.lng + "#map=18/" + v.lat + "/" + v.lng;
+            link.target = "_blank"; link.rel = "noopener"; link.style.cssText = "color:var(--navy);font-weight:700;text-decoration:underline";
+            addr.appendChild(link);
+          } else addr.appendChild(el("small", "", "No map pin"));
+          tr.appendChild(addr);
+
+          // verification: "I called and confirmed" + note
+          const ver = el("td");
+          const box = el("div", "verify-box");
+          const lab = el("label", "check");
+          const chk = el("input"); chk.type = "checkbox"; chk.checked = !!v.phone_verified;
+          lab.append(chk, el("span", "", "I called and confirmed"));
+          const note = el("input"); note.type = "text"; note.maxLength = 300; note.placeholder = "Note (optional)"; note.value = v.verify_note || "";
+          note.setAttribute("aria-label", "Verification note for " + v.shop_name);
+          const save = el("button", "btn ghost small", "Save check"); save.type = "button";
+          save.onclick = async () => {
+            const r = await api("/api/admin/vendor-verify", { method: "POST", body: { email: v.email, verified: chk.checked, note: note.value } });
+            toast(r.data.message || r.data.error, r.ok ? "ok" : "err");
+            if (r.ok) loadVendors();
+          };
+          box.append(lab, note, save);
+          if (v.phone_verified) box.appendChild(el("span", "verified-tag", "Verified by " + (v.verified_by || "admin") + (v.verified_at ? " on " + niceDate(v.verified_at) : "")));
+          else box.appendChild(el("span", "unverified-tag", "Not verified yet"));
+          ver.appendChild(box);
+          tr.appendChild(ver);
+
+          // status + actions
+          const st = el("td"); st.appendChild(el("span", "badge " + v.status, v.status)); tr.appendChild(st);
+          const act = el("td"); const row = el("div", "row-actions");
+          if (v.status !== "approved") {
+            const b = el("button", "btn green small", "Approve"); b.type = "button";
+            b.onclick = () => {
+              if (!v.phone_verified && !confirm(v.shop_name + " has not been verified by phone yet. Approve anyway?")) return;
+              setStatus(v.email, "approved");
+            };
+            row.appendChild(b);
+          }
+          if (v.status !== "rejected") {
+            const b = el("button", "btn red small", "Reject"); b.type = "button";
+            b.onclick = () => setStatus(v.email, "rejected"); row.appendChild(b);
+          }
+          act.appendChild(row); tr.appendChild(act);
+          tbody.appendChild(tr);
+        });
+      }
+
+      async function setStatus(email, status) {
+        const r = await api("/api/admin/vendor-status", { method: "POST", body: { email, status } });
+        toast(r.data.message || r.data.error, r.ok ? "ok" : "err");
+        loadVendors(); loadStats();
+      }
+
+      document.getElementById("catForm").addEventListener("submit", async e => {
+        e.preventDefault();
+        const r = await api("/api/admin/catalog", { method: "POST", body: {
+          name: document.getElementById("cname").value,
+          category: document.getElementById("ccat").value
+        }});
+        toast(r.data.message || r.data.error, r.ok ? "ok" : "err");
+        if (r.ok) { e.target.reset(); loadStats(); }
+      });
+
+      loadCategories().then(cats => {
+        const select = document.getElementById("ccat");
+        cats.forEach(c => { const o = el("option", "", c.name); o.value = c.name; select.appendChild(o); });
+      });
+      loadStats();
+      loadVendors();
+    }
+  </script>
+</body>
+</html>

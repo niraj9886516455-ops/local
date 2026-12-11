@@ -1,0 +1,108 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Shop - Local Marketplace</title>
+  <link rel="stylesheet" href="/style.css">
+  <link rel="stylesheet" href="/vendor/leaflet/leaflet.css">
+</head>
+<body>
+  <header id="site-header"></header>
+
+  <main class="wrap">
+    <section class="shop-hero">
+      <div class="avatar" id="avatar">?</div>
+      <div>
+        <h1 id="shopName">Shop</h1>
+        <p id="shopInfo"></p>
+      </div>
+      <div class="shop-actions" id="actions"></div>
+    </section>
+
+    <section class="section findus" id="findUs" hidden>
+      <div class="section-head"><div><h2>Find the shop</h2><p>Exact location, as placed by the shop owner.</p></div></div>
+      <div class="findus-grid">
+        <div class="addr-card">
+          <h3>Address</h3>
+          <p id="addrText"></p>
+          <p class="muted" id="landmarkText"></p>
+          <div class="actions-row" id="addrActions"></div>
+        </div>
+        <div class="map" id="shopMap"></div>
+      </div>
+    </section>
+
+    <div class="section">
+      <div class="section-head"><div><h2>Available now</h2><p id="count"></p></div></div>
+      <div class="grid" id="grid"></div>
+      <div class="empty" id="empty" hidden>
+        <strong id="emptyTitle">Nothing available right now</strong>
+        <div class="row"><a href="/products.html" class="btn small">Back to shops near me</a></div>
+      </div>
+    </div>
+  </main>
+
+  <footer id="site-footer"></footer>
+
+  <script src="/vendor/leaflet/leaflet.js"></script>
+  <script src="/art.js"></script>
+  <script src="/common.js"></script>
+  <script src="/map.js"></script>
+  <script>
+    renderHeader({ location: () => window.location.reload() });
+    renderFooter();
+
+    async function init() {
+      const name = new URLSearchParams(window.location.search).get("name") || "";
+      document.getElementById("grid").appendChild(skeletons(4));
+      const cats = await loadCategories();
+      const p = place.get();
+      const r = await api("/api/shop?name=" + encodeURIComponent(name) + (p ? "&lat=" + p.lat + "&lng=" + p.lng : ""));
+      if (!r.ok) {
+        document.getElementById("shopName").textContent = "Shop not found";
+        document.getElementById("emptyTitle").textContent = r.data.error || "This shop could not be loaded";
+        document.getElementById("empty").hidden = false;
+        return;
+      }
+      const s = r.data;
+      document.title = s.shop_name + " - Local Marketplace";
+      document.getElementById("avatar").textContent = s.shop_name.charAt(0).toUpperCase();
+      document.getElementById("shopName").textContent = s.shop_name;
+      const bits = [];
+      if (s.area) bits.push(s.area + (s.city ? ", " + s.city : ""));
+      if (typeof s.distance_km === "number") bits.push(fmtKm(s.distance_km) + " from " + (p ? p.label : "you"));
+      document.getElementById("shopInfo").textContent = bits.join(" · ");
+
+      const actions = document.getElementById("actions");
+      if (s.phone) {
+        const call = withIcon(el("a", "btn orange"), "phone", "Call " + s.phone, 17); call.href = "tel:+91" + s.phone; actions.appendChild(call);
+        const wa = withIcon(el("a", "btn outline"), "chat", "WhatsApp", 17); wa.href = "https://wa.me/91" + s.phone;
+        wa.target = "_blank"; wa.rel = "noopener"; actions.appendChild(wa);
+      }
+      if (s.lat != null) {
+        const dir = withIcon(el("a", "btn outline"), "directions", "Directions", 17); dir.href = mapsLink(s.lat, s.lng);
+        dir.target = "_blank"; dir.rel = "noopener"; actions.appendChild(dir);
+      }
+
+      // full address + the exact pin on a map
+      if (s.lat != null) {
+        document.getElementById("findUs").hidden = false;
+        document.getElementById("addrText").textContent = s.address || s.area;
+        const dirBtn = withIcon(el("a", "btn"), "directions", "Get directions", 17);
+        dirBtn.href = mapsLink(s.lat, s.lng); dirBtn.target = "_blank"; dirBtn.rel = "noopener";
+        document.getElementById("addrActions").appendChild(dirBtn);
+        if (!showShopMap(document.getElementById("shopMap"), s.lat, s.lng, s.shop_name)) document.getElementById("shopMap").hidden = true;
+      }
+
+      const n = s.items.length;
+      document.getElementById("count").textContent = n + (n === 1 ? " item" : " items") + " in stock";
+      const grid = document.getElementById("grid");
+      grid.innerHTML = "";
+      s.items.forEach(item => grid.appendChild(productCard(item, cats)));
+      document.getElementById("empty").hidden = n !== 0;
+    }
+    init();
+  </script>
+</body>
+</html>

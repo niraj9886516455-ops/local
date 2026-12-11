@@ -1,0 +1,140 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Product - Local Marketplace</title>
+  <link rel="stylesheet" href="/style.css">
+</head>
+<body>
+  <header id="site-header"></header>
+
+  <main class="wrap">
+    <nav class="crumbs" id="crumbs" aria-label="Breadcrumb"></nav>
+
+    <section class="pdp" id="pdp" hidden>
+      <figure>
+        <div class="pdp-photo" id="photo"></div>
+        <figcaption id="caption"></figcaption>
+      </figure>
+      <div class="pdp-info">
+        <div class="pdp-cat" id="cat"></div>
+        <h1 id="name"></h1>
+        <div class="pdp-price" id="priceBox"></div>
+        <div id="availBox"></div>
+
+        <div class="shopbox">
+          <div class="top">
+            <div class="av" id="shopAv"></div>
+            <div><h3><a id="shopLink" href="#"></a></h3><div class="meta" id="shopMeta"></div></div>
+          </div>
+          <div class="actions" id="actions"></div>
+        </div>
+
+        <ul class="perks">
+          <li>Shown only while the shop has it in stock</li>
+          <li>Price is set by the shop</li>
+          <li>Call or message the shop to confirm, then pick it up in person</li>
+        </ul>
+      </div>
+    </section>
+
+    <div class="empty" id="missing" hidden>
+      <strong>This item is not available right now</strong>
+      <span>The shop may have sold out or switched it off.</span>
+      <div class="row"><a href="/products.html" class="btn small">Browse other items</a></div>
+    </div>
+
+    <section class="section" id="moreSection" hidden>
+      <div class="section-head"><div><h2 id="moreTitle">More from this shop</h2></div><a class="more-link" id="moreLink" href="#">Visit the shop →</a></div>
+      <div id="moreRail"></div>
+    </section>
+    <section class="section" id="similarSection" hidden>
+      <div class="section-head"><div><h2>Similar items</h2><p id="similarSub"></p></div></div>
+      <div id="similarRail"></div>
+    </section>
+  </main>
+
+  <footer id="site-footer"></footer>
+
+  <script src="/art.js"></script>
+  <script src="/common.js"></script>
+  <script>
+    renderHeader({ location: () => window.location.reload() });
+    renderFooter();
+    const $ = id => document.getElementById(id);
+
+    async function init() {
+      const id = new URLSearchParams(window.location.search).get("id") || "";
+      const cats = await loadCategories();
+      const p = place.get();
+      const q = p ? "?lat=" + p.lat + "&lng=" + p.lng : "";
+      const r = await api("/api/product/" + encodeURIComponent(id) + q);
+      if (!r.ok) { $("missing").hidden = false; return; }
+      const { item, shop, more_from_shop, similar } = r.data;
+
+      document.title = item.name + " - " + shop.shop_name;
+      // remember what the visitor looks at, so the home page can recommend similar items
+      try { const seen = JSON.parse(localStorage.getItem("likes") || "[]"); seen.unshift(item.category); localStorage.setItem("likes", JSON.stringify(seen.slice(0, 12))); } catch (e) { /* storage blocked */ }
+      const crumbs = $("crumbs");
+      const link = (t, h) => { const a = el("a", "", t); a.href = h; return a; };
+      crumbs.append(link("Home", "/"), document.createTextNode("›"),
+                    link(item.category, "/products.html?category=" + encodeURIComponent(item.category)),
+                    document.createTextNode("›"), el("span", "", item.name));
+
+      // photo + caption
+      const photo = $("photo");
+      photo.style.background = tileColor(cats, item.category);
+      if (item.image) {
+        const img = el("img");
+        img.src = item.image;
+        img.alt = item.caption || item.name;
+        img.onerror = () => { img.remove(); photo.appendChild(productArt(item.name, item.category)); };
+        photo.appendChild(img);
+      } else photo.appendChild(productArt(item.name, item.category));
+      $("caption").textContent = item.caption || "";
+      $("caption").hidden = !item.caption;
+
+      $("cat").textContent = item.category;
+      $("name").textContent = item.name;
+      const pb = $("priceBox");
+      pb.appendChild(el("span", "price", money(item.price)));
+      if (item.discount) { pb.appendChild(el("span", "mrp", money(item.mrp))); pb.appendChild(el("span", "pct", item.discount + "% off")); }
+      $("availBox").appendChild(el("span", "avail", "Available now"));
+
+      // shop box
+      $("shopAv").textContent = shop.shop_name.charAt(0).toUpperCase();
+      const sl = $("shopLink"); sl.textContent = shop.shop_name; sl.href = "/shop.html?name=" + encodeURIComponent(shop.shop_name);
+      const bits = [];
+      if (shop.address) bits.push(shop.address); else if (shop.area) bits.push(shop.area);
+      if (typeof shop.distance_km === "number") bits.push(fmtKm(shop.distance_km) + " from " + p.label);
+      $("shopMeta").textContent = bits.join(" · ");
+      const actions = $("actions");
+      if (shop.phone) {
+        const call = withIcon(el("a", "btn orange"), "phone", "Call the shop", 17); call.href = "tel:+91" + shop.phone; actions.appendChild(call);
+        const msg = "Hi, I saw " + item.name + " (" + money(item.price) + ") on Local Marketplace. Is it available?";
+        const wa = withIcon(el("a", "btn ghost"), "chat", "WhatsApp", 17); wa.href = "https://wa.me/91" + shop.phone + "?text=" + encodeURIComponent(msg);
+        wa.target = "_blank"; wa.rel = "noopener"; actions.appendChild(wa);
+      }
+      if (shop.lat != null) {
+        const d = withIcon(el("a", "btn ghost"), "directions", "Directions", 17); d.href = mapsLink(shop.lat, shop.lng); d.target = "_blank"; d.rel = "noopener"; actions.appendChild(d);
+      }
+      $("pdp").hidden = false;
+
+      // related rows
+      if (more_from_shop.length) {
+        $("moreSection").hidden = false;
+        $("moreTitle").textContent = "More from " + shop.shop_name;
+        $("moreLink").href = sl.href;
+        $("moreRail").appendChild(makeRail(more_from_shop.map(x => productCard(x, cats))));
+      }
+      if (similar.length) {
+        $("similarSection").hidden = false;
+        $("similarSub").textContent = p ? "From other shops near " + p.label : "From other local shops";
+        $("similarRail").appendChild(makeRail(similar.map(x => productCard(x, cats))));
+      }
+    }
+    init();
+  </script>
+</body>
+</html>

@@ -1,0 +1,67 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Shop settings - Local Marketplace</title>
+  <link rel="stylesheet" href="/style.css">
+  <link rel="stylesheet" href="/vendor/leaflet/leaflet.css">
+</head>
+<body>
+  <header id="site-header"></header>
+
+  <main class="wrap">
+    <form class="panel auth wide" id="form" novalidate>
+      <h1>Shop settings</h1>
+      <p class="sub" id="sub">Customers within 5 km find your shop using this address and map pin.</p>
+      <div class="note info" id="incomplete" hidden>Your shop was registered before full addresses were required. Please complete the address and check the map pin, then save.</div>
+      <div class="field">
+        <label for="phone">Shop mobile number</label>
+        <input id="phone" type="tel" inputmode="numeric" placeholder="10-digit number" required>
+      </div>
+      <div class="fieldset" id="addrBox"></div>
+      <button class="btn block" id="submit" type="submit">Save shop details</button>
+      <div class="note" id="note" hidden role="alert"></div>
+    </form>
+  </main>
+
+  <footer id="site-footer"></footer>
+
+  <script src="/vendor/leaflet/leaflet.js"></script>
+  <script src="/art.js"></script>
+  <script src="/common.js"></script>
+  <script src="/map.js"></script>
+  <script>
+    if (requireRole("vendor")) {
+      renderHeader();
+      renderFooter();
+      let form = null;
+
+      (async () => {
+        const [cfg, prof] = await Promise.all([api("/api/config"), api("/api/vendor/profile")]);
+        if (!prof.ok) return;
+        document.getElementById("sub").textContent = prof.data.shop_name + " · customers within 5 km find your shop using this address and map pin.";
+        document.getElementById("phone").value = prof.data.phone || "";
+        document.getElementById("incomplete").hidden = prof.data.complete;
+        form = shopLocationForm(document.getElementById("addrBox"), { states: cfg.ok ? cfg.data.states : [], initial: prof.data });
+        window.shopForm = form;
+      })();
+
+      document.getElementById("form").addEventListener("submit", async e => {
+        e.preventDefault();
+        if (!form) return;
+        const btn = document.getElementById("submit");
+        const note = document.getElementById("note");
+        const show = (msg, type) => { note.className = "note " + type; note.textContent = msg; note.hidden = false; };
+        const problem = form.validate();
+        if (problem) { show(problem, "err"); return; }
+        btn.disabled = true;
+        const r = await api("/api/vendor/profile", { method: "PUT", body: Object.assign({ phone: document.getElementById("phone").value }, form.value()) });
+        btn.disabled = false;
+        show(r.data.message || r.data.error || "Something went wrong", r.ok ? "ok" : "err");
+        if (r.ok) document.getElementById("incomplete").hidden = true;
+      });
+    }
+  </script>
+</body>
+</html>

@@ -1,0 +1,70 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Log in - Local Marketplace</title>
+  <link rel="stylesheet" href="/style.css">
+</head>
+<body>
+  <header id="site-header"></header>
+
+  <main class="wrap">
+    <div class="auth-wrap">
+      <aside class="auth-side">
+        <h2>Welcome back to your shop.</h2>
+        <ul>
+          <li><span class="ico-box" data-i="tag"></span><div><b>Set prices and offers</b>Change them any time.</div></li>
+          <li><span class="ico-box" data-i="box"></span><div><b>Switch items on or off</b>Customers only see what you have.</div></li>
+          <li><span class="ico-box" data-i="pin"></span><div><b>Be found nearby</b>People within 5 km can find and call you.</div></li>
+        </ul>
+      </aside>
+      <form class="auth-form" id="form">
+        <h1>Log in</h1>
+        <p class="sub">For shop owners and the admin.</p>
+        <div class="field">
+          <label for="email">Email</label>
+          <input id="email" type="email" autocomplete="email" required>
+        </div>
+        <div class="field">
+          <label for="password">Password</label>
+          <input id="password" type="password" autocomplete="current-password" required>
+        </div>
+        <button class="btn block" id="submit" type="submit">Log in</button>
+        <div class="note err" id="note" hidden></div>
+        <p class="switch">New shop? <a href="/register.html">Register here</a></p>
+      </form>
+    </div>
+  </main>
+
+  <footer id="site-footer"></footer>
+
+  <script src="/art.js"></script>
+  <script src="/common.js"></script>
+  <script>
+    renderHeader();
+    renderFooter();
+    document.querySelectorAll("[data-i]").forEach(n => n.appendChild(ico(n.dataset.i, 20)));
+
+    document.getElementById("form").addEventListener("submit", async e => {
+      e.preventDefault();
+      const btn = document.getElementById("submit");
+      const note = document.getElementById("note");
+      note.hidden = true;
+      btn.disabled = true;
+      const r = await api("/api/login", { method: "POST", body: {
+        email: document.getElementById("email").value,
+        password: document.getElementById("password").value
+      }});
+      btn.disabled = false;
+      if (!r.ok) {
+        note.textContent = r.data.error || "Login failed";
+        note.hidden = false;
+        return;
+      }
+      store.save(r.data);
+      window.location.href = r.data.role === "admin" ? "/admin.html" : "/my-listings.html";
+    });
+  </script>
+</body>
+</html>
