@@ -22,7 +22,7 @@ from datetime import datetime, timedelta, timezone
 import jwt
 from bson import Binary, ObjectId
 from dotenv import load_dotenv
-from flask import Flask, Response, jsonify, request
+from flask import Flask, Response, jsonify, redirect, request
 from pymongo import MongoClient
 from pymongo.errors import DuplicateKeyError, ServerSelectionTimeoutError
 from werkzeug.security import check_password_hash, generate_password_hash
@@ -343,7 +343,7 @@ def database_unreachable(_error):
 # ---------------------------------------------------------------- pages + health + config
 @app.route("/")
 def home():
-    return app.send_static_file("index.html")
+    return redirect("/index.html")
 
 
 @app.route("/api/health")
